@@ -1,0 +1,5 @@
+APT::Update::Pre-Invoke { "/usr/local/bin/firewall.sh maintenance"; };
+APT::Update::Post-Invoke-Success { "/usr/local/bin/firewall.sh strict"; };
+
+APT::Install::Pre-Invoke { "/usr/local/bin/firewall.sh maintenance"; };
+APT::Install::Post-Invoke-Success { "/usr/local/bin/firewall.sh strict"; };
