@@ -1,37 +1,49 @@
-FIREWALL QUICK NOTES — prod-edge-hez-01
+# easy-local-fw
 
-BUT / OBJECTIF
-- Contrôler uniquement le trafic SORTANT (OUTPUT).
-- SSH (22) et HAProxy (80/443 entrants) ne sont pas touchés.
-- 3 modes: strict / maintenance / open.
+Small outbound firewall profile switcher for Linux using `iptables` and `ip6tables`.
 
-SCRIPT
-- Emplacement : /usr/local/bin/firewall.sh
-- Commandes :
-  - sudo firewall.sh strict       => DMZ (OUTPUT DROP), pas de web sortant
-  - sudo firewall.sh maintenance  => comme strict + ouvre 80/443 sortant (updates)
-  - sudo firewall.sh open         => tout autorisé (OUTPUT ACCEPT)
+## What it does
 
-APT HOOKS (auto maintenance pendant apt/unattended-upgrades)
-- Fichier : /etc/apt/apt.conf.d/99-firewall-maintenance
-- Contenu :
-  APT::Update::Pre-Invoke { "/usr/local/bin/firewall.sh maintenance"; };
-  APT::Update::Post-Invoke-Success { "/usr/local/bin/firewall.sh strict"; };
-  DPkg::Pre-Invoke { "/usr/local/bin/firewall.sh maintenance"; };
-  DPkg::Post-Invoke { "/usr/local/bin/firewall.sh strict"; };
+- `firewall.sh` applies one profile: `strict`, `maintenance`, or `open`
+- `99-firewall-maintenance` (optional) lets `apt` use `maintenance` during updates, then returns to `strict`
 
-VERIF
-- IPv4 : sudo iptables -L OUTPUT -n
-- IPv6 : sudo ip6tables -L OUTPUT -n
-- policy DROP => strict/maintenance
-- policy ACCEPT => open
+This project manages outbound (`OUTPUT`) policy only.
 
-RESET D’URGENCE (tout ouvrir si problème)
-sudo iptables -F
-sudo iptables -P INPUT ACCEPT
-sudo iptables -P FORWARD ACCEPT
-sudo iptables -P OUTPUT ACCEPT
-sudo ip6tables -F
-sudo ip6tables -P INPUT ACCEPT
-sudo ip6tables -P FORWARD ACCEPT
-sudo ip6tables -P OUTPUT ACCEPT
+## Profiles
+
+- `strict`: `OUTPUT DROP` + loopback, established traffic, DNS, ICMP, WireGuard (`51820/udp`), and `10.0.0.0/8`
+- `maintenance`: same as `strict` + web access (`80/tcp`, `443/tcp`)
+- `open`: everything `ACCEPT` (IPv4 + IPv6)
+
+## Install
+
+```bash
+sudo install -m 0755 firewall.sh /usr/local/bin/firewall.sh
+sudo install -m 0644 99-firewall-maintenance /etc/apt/apt.conf.d/99-firewall-maintenance  # optional
+sudo /usr/local/bin/firewall.sh strict
+```
+
+## Use
+
+```bash
+sudo /usr/local/bin/firewall.sh strict
+sudo /usr/local/bin/firewall.sh maintenance
+sudo /usr/local/bin/firewall.sh open
+```
+
+## Check
+
+```bash
+sudo iptables -L OUTPUT -n -v
+sudo ip6tables -L OUTPUT -n -v
+```
+
+Expected:
+- `strict` / `maintenance` -> `OUTPUT` policy `DROP`
+- `open` -> `OUTPUT` policy `ACCEPT`
+
+## Notes
+
+- Run as root.
+- Rules are flushed and reapplied on each run.
+- Not persistent across reboot unless you add your own startup/persistence method.
